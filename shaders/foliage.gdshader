@@ -29,9 +29,14 @@ void vertex(){
 }
 void fragment(){
 	vec4 c=texture(leaves,UV);
-	if(c.a<((category==2)?.245:.345)){ discard; }
+	// Averaged mips lower the alpha, so distant leaves dissolve and flicker. Restore coverage by mip level.
+	vec2 texel=UV*vec2(textureSize(leaves,0));
+	vec2 tx=dFdx(texel);
+	vec2 ty=dFdy(texel);
+	float mip=clamp(.5*log2(max(max(dot(tx,tx),dot(ty,ty)),1e-6)),0.,5.);
+	if(c.a*(1.+mip*.08)<((category==2)?.245:.345)){ discard; }
 	vec3 normal=normalize(NORMAL);
-	if(!FRONT_FACING && category==0){normal=-normal;}
+	// cull_disabled already turns the normal on back faces. A second flip darkened them.
 	NORMAL=normalize(mix(normal,mat3(VIEW_MATRIX)*vec3(0,1,0),category==2?.85:.24));
 	ALBEDO=c.rgb*tint*occlusion;
 	ROUGHNESS=.86;

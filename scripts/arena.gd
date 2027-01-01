@@ -45,9 +45,10 @@ func consume(key:String):
 	if item=="water":
 		game.play_fx("cap")
 		pending_until=Time.get_ticks_msec()+int(500*(hand.tracks.idle2drink.time+hand.tracks.drink.time+hand.tracks.drink2idle.time))
-		await get_tree().create_timer(dur).timeout
+		if not await hand.reach(clip,dur*2.,2.):return
 		if not connected() or game.dead or hand.current!=item:return
-		hand.play("drink",2.,.04)
+		clip="drink"
+		hand.play(clip,2.,.04)
 		event=hand.tracks.drink.events[0][0]/2.
 		dur=hand.tracks.drink.time/2.
 	else:
@@ -56,15 +57,15 @@ func consume(key:String):
 				event=marker[0]/2.
 				break
 		pending_until=Time.get_ticks_msec()+int(1000*dur)
-	await get_tree().create_timer(event).timeout
+	if not await hand.reach(clip,event*2.,2.):return
 	if not connected() or game.dead or hand.current!=item or hand.prop!=key:return
 	game.play_fx({"bandage":"wrap","syringe":"inject","water":"drink"}.get(item,"eat"))
 	transmit("",-1,{"eat":key})
-	await get_tree().create_timer(maxf(0.,dur-event)).timeout
+	if not await hand.reach(clip,dur*2.,2.):return
 	if not connected() or game.dead or hand.current!=item or hand.prop!=key:return
 	if item=="water":
 		hand.play("drink2idle",2.,.04)
-		await get_tree().create_timer(hand.tracks.drink2idle.time/2.).timeout
+		if not await hand.reach("drink2idle",hand.tracks.drink2idle.time,2.):return
 	if connected():game.select_current()
 
 var game
@@ -293,7 +294,7 @@ func act():
 	if game.camp.kind_by_id.get(game.camp.target,"")=="barrel" and active()==3:
 		hand.play("attack1",1.3)
 		pending_until=now+530
-		await get_tree().create_timer(.22).timeout
+		if not await hand.reach("attack1",.22*1.3,1.3):return
 		if active()==3:melee()
 		return
 	match active():
@@ -322,13 +323,13 @@ func act():
 		3:
 			pending_until=now+540
 			hand.play("attack1",1.3)
-			await get_tree().create_timer(.21).timeout
+			if not await hand.reach("attack1",.21*1.3,1.3):return
 			if active()==3:transmit("upgrade")
 		4:
 			if state.charges<=0:return
 			pending_until=now+900
 			hand.play("throw",2.5)
-			await get_tree().create_timer(hand.tracks.throw.events[1][0]/2.5).timeout
+			if not await hand.reach("throw",hand.tracks.throw.events[1][0],2.5):return
 			if active()==4:transmit("raid")
 		6:
 			if game.pack.count(menu.current())<=0:
@@ -336,7 +337,7 @@ func act():
 				return
 			pending_until=now+3600
 			hand.play("attack",1.)
-			await get_tree().create_timer(hand.tracks.attack.events[0][0]).timeout
+			if not await hand.reach("attack",hand.tracks.attack.events[0][0]):return
 			if active()!=6 or game.dead or not connected():return
 			transmit("rocket")
 			await get_tree().create_timer(.34).timeout

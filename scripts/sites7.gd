@@ -112,6 +112,7 @@ func snapshot(d:Dictionary):
 	if air.position.distance_to(air_pos)>5:air.position=air_pos
 var roadside:={}
 var last_check:=Vector3.INF
+var growth_time:=0.
 func stream_roadside(pos:Vector3):
 	if pos.distance_squared_to(last_check)<36.:return
 	last_check=pos
@@ -139,6 +140,11 @@ func tick(dt:float):
 	if aboard:
 		game.player.position=air.position+Vector3.UP*.38
 		game.player.velocity=Vector3.ZERO
+	# Crops grow over minutes. Four updates a second look the same.
+	growth_time+=dt
+	if growth_time<.25:return
+	dt=growth_time
+	growth_time=0.
 	for id in game.camp.structures:
 		var obj:Dictionary=game.camp.structures[id]
 		if obj.has("crop") and game.camp.active.has(id):
@@ -184,5 +190,5 @@ func use(id:String)->bool:
 	else:return false
 	return true
 func swipe(id:String):
-	await get_tree().create_timer(.218).timeout
+	if not await game.player.arms.reach("attack",.218):return
 	if game.player.arms.current=="card":arena.transmit("",-1,{"interact":id})

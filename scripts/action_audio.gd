@@ -4,6 +4,7 @@ var bank=Data.new("movement603a")
 var loops:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://content/feet603a.json"))
 var cache:={}
 var previous:={}
+var files:={}
 var channels:=[]
 var cursor:=0
 var game
@@ -26,19 +27,36 @@ func voice(key:String):
 	if i==previous.get(key,-1):i=(i+1)%options.size()
 	previous[key]=i
 	var id:=key+str(i)
-	if cache.has(id):return cache[id]
+	if cache.has(id):
+		var ready=cache[id]
+		cache.erase(id)
+		cache[id]=ready
+		return ready
+	return _load(key,i)
+func _load(key:String,i:int):
 	var clip:=AudioStreamWAV.new()
 	clip.format=AudioStreamWAV.FORMAT_16_BITS
 	clip.mix_rate=24000
-	clip.data=bank.bytes(options[i])
+	clip.data=bank.bytes(bank.meta[key][i])
 	if cache.size()>=56:cache.erase(cache.keys()[0])
-	cache[id]=clip
+	cache[key+str(i)]=clip
 	return clip
+# Reading and unpacking a sound in the middle of a clip delays it. Load weapon cues on equip.
+func prime(keys:Array):
+	for key in keys:
+		if not bank.meta.has(key):continue
+		for i in bank.meta[key].size():
+			if not cache.has(key+str(i)):_load(key,i)
 func play_at(key:String,pos:Vector3,level:float,reach:float):
 	if pos.distance_squared_to(game.player.position)>reach*reach:return
+	for i in channels.size():
+		if not channels[(cursor+i)%channels.size()].playing:
+			cursor=(cursor+i)%channels.size()
+			break
 	var s:AudioStreamPlayer3D=channels[cursor]
 	cursor=(cursor+1)%channels.size()
-	s.stream=voice(key) if bank.meta.has(key) else load("res://fx/"+key+".wav")
+	if not bank.meta.has(key) and not files.has(key):files[key]=load("res://fx/"+key+".wav")
+	s.stream=voice(key) if bank.meta.has(key) else files[key]
 	s.global_position=pos
 	s.max_distance=reach
 	s.volume_db=level
