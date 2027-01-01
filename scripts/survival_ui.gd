@@ -11,7 +11,10 @@ var buttons:={}
 var focus:=-1
 var half:=false
 var tab:=0
-var study_only:=false
+var laboratory=preload("res://scripts/laboratory.gd").new()
+func open_lab(id:String,tier:int):
+	laboratory.setup(id,tier)
+	open_page("lab")
 var tier_filter:=-1
 var sheet:=0
 var visible_recipes:=[]
@@ -142,7 +145,6 @@ func open_page(key:String,id:=""):
 	controls_from_settings=page=="settings"
 	if key=="launcher" and page not in ["settings","graphics","quit"]:panel="home"
 	page=key
-	if key!="craft":study_only=false
 	if key=="build" and not wheel:
 		wheel_back=ColorRect.new()
 		wheel_back.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -232,6 +234,7 @@ func _draw():
 		"dead":death_page()
 		"map":map_page()
 		"trade":game.arena.world.trade.draw_page(self)
+		"lab":laboratory.draw_page(self)
 		"build":build_page()
 		"travel":
 			var corner:=size*.5-Vector2(216,176)
@@ -282,7 +285,12 @@ func draw_meters():
 		text_at(effect.to_upper(),Vector2(x+32,y-18),16)
 	if game.camp.prompt!="" and page=="":
 		label(("[E]   " if desktop else "")+game.camp.prompt.to_upper(),size*.5+Vector2(0,59),18)
-	if not game.arena and game.pack.tier>0:label("ВЕРСТАК  "+str(game.pack.tier),Vector2(size.x*.5,size.y-112),16)
+	if not game.pack.lab.is_empty():
+		var remaining:float=game.pack.lab.remaining
+		var badge:="ЧЕРТЁЖ ГОТОВ" if remaining<=0. else "ИССЛЕДОВАНИЕ   %d с"%ceili(remaining)
+		draw_rect(Rect2(22,62,226,32),INK)
+		label(badge,Vector2(135,78),16,GREEN if remaining<=0 else PALE)
+	if game.pack.tier>0:label("ВЕРСТАК  "+str(game.pack.tier),Vector2(size.x*.5,size.y-112),16)
 	if map_target:
 		var player:Vector3=game.player.position
 		var d:=map_cursor-Vector2(player.x,player.z)
@@ -364,7 +372,7 @@ func launcher():
 	menu_item("servers","ИГРАТЬ","rust",Rect2(x+250,4,153,56),panel!="home")
 	menu_item("settings","НАСТРОЙКИ","gear",Rect2(x+405,4,187,56))
 	menu_item("exit","ВЫЙТИ","exit",Rect2(x+595,4,140,56))
-	text_at("ЗБТ   /   0.6.3b",Vector2(right-300,32),16,TAB_TEXT)
+	text_at("ЗБТ   /   0.6.3c",Vector2(right-300,32),16,TAB_TEXT)
 	var tg:=Rect2(right-168,4,168,56)
 	buttons["channel"]=tg
 	if tg.has_point(hover):draw_rect(tg,TILE)
@@ -420,10 +428,10 @@ func draw_home(b:Rect2,row:Dictionary):
 	var cover:=Rect2(news.position,Vector2(news.size.x,news.size.y-163))
 	island_rect(cover)
 	draw_rect(Rect2(cover.position+Vector2(22,22),Vector2(201,36)),Color("ad4028"))
-	text_at("ОБНОВЛЕНИЕ   0.6.3b",cover.position+Vector2(36,40),18)
+	text_at("ОБНОВЛЕНИЕ   0.6.3c",cover.position+Vector2(36,40),18)
 	var n:=Vector2(news.position.x+24,cover.end.y)
 	text_at("ОСТРОВ",n+Vector2(0,39),37)
-	text_at("Закрытый тест   /   Торговля и безопасные зоны",n+Vector2(0,76),19,PALE)
+	text_at("Закрытый тест   /   Верстаки и исследования",n+Vector2(0,76),19,PALE)
 	draw_rect(Rect2(n+Vector2(0,100),Vector2(news.size.x-48,1)),TILE)
 	if row.is_empty() or g.error:text_at(g.status,n+Vector2(0,131),17,ORANGE if g.error else PALE)
 	else:
@@ -567,7 +575,6 @@ func inventory():
 	btn("bag" if craft else "craft","ИНВЕНТАРЬ    ›" if craft else "КРАФТ    ›",Rect2(o+Vector2(456,0),Vector2(256,50)),TILE,20)
 	btn("close","ЗАКРЫТЬ   ×",Rect2(o+Vector2(1020,0),Vector2(148,50)))
 	if craft:
-		if study_only:text_at("ИССЛЕДОВАНИЯ    •    %d скрапа"%inv.count("scrap"),o+Vector2(10,26),19,ORANGE)
 		recipes(o)
 		return
 	if not portrait:
@@ -640,7 +647,7 @@ func queue(o:Vector2):
 		var job:Array=inv.jobs[i]
 		var p:=o+Vector2(i*70,24)
 		tile([job[0],1,100],p,"job"+str(i))
-		label(str(ceili(job[1]))+" с",p+Vector2(30,52),16)
+		label(str(ceili(job[1]))+" с" if i==0 else "…",p+Vector2(30,52),16)
 	if inv.craft_note!="" and not inv.jobs.is_empty():text_at(inv.craft_note,o+Vector2(107,0),16,ORANGE)
 func locked(k:String)->bool:
 	var d:Dictionary=game.pack.defs[k]
@@ -682,17 +689,16 @@ func recipes(o:Vector2):
 	var rows:Array=inv.all_recipes if tab==0 else inv.GROUPS[tab]
 	var filtered:Array=[]
 	for key in rows:
-		if study_only and not locked(key) and key!=recipe:continue
 		if tier_filter<0 or int(inv.defs[key].tier)==tier_filter:filtered.append(key)
 	var pages:=maxi(1,ceili(filtered.size()/float(PER_PAGE)))
 	sheet=clampi(sheet,0,pages-1)
 	visible_recipes=filtered.slice(sheet*PER_PAGE,(sheet+1)*PER_PAGE)
 	for i in inv.CATEGORIES.size():
 		var number:int=inv.all_recipes.size() if i==0 else inv.GROUPS[i].size()
-		if study_only:
+		if tier_filter>=0:
 			number=0
 			for key in (inv.all_recipes if i==0 else inv.GROUPS[i]):
-				if locked(key) and (tier_filter<0 or int(inv.defs[key].tier)==tier_filter):number+=1
+				if int(inv.defs[key].tier)==tier_filter:number+=1
 		var r:=Rect2(o+Vector2(0,i*48),Vector2(194,44))
 		btn("tab"+str(i),"",r,BLUE if tab==i else TILE)
 		text_at(inv.GROUP_NAMES[i],r.position+Vector2(10,22),16)
@@ -700,7 +706,6 @@ func recipes(o:Vector2):
 	var x:=o+Vector2(204,0)
 	for i in 5:
 		var w:=92.
-		if study_only and i==1:btn("allRecipes","КРАФТ",Rect2(x+Vector2(w,0),Vector2(w-3,44)),TILE,15);continue
 		btn("level"+str(i),["ВСЕ","ВРУЧНУЮ","ВЕРСТАК I","ВЕРСТАК II","ВЕРСТАК III"][i],Rect2(x+Vector2(i*w,0),Vector2(w-3,44)),BLUE if tier_filter==i-1 else TILE,15)
 	for i in visible_recipes.size():
 		var key:String=visible_recipes[i]
@@ -729,7 +734,9 @@ func recipes(o:Vector2):
 	draw_rect(Rect2(side,Vector2(494,55)),TILE)
 	text_at(d.title.to_upper(),side+Vector2(18,28),18 if d.title.length()>30 else 22)
 	draw_item(Rect2(side+Vector2(14,67),Vector2(130,130)),[recipe,int(d.get("count",1)),d.condition])
-	text_at("Время   %d с"%int(d.time),side+Vector2(170,108),21)
+	var seconds:float=inv.duration(recipe)
+	text_at("Время   %s с"%str(snappedf(seconds,.01)),side+Vector2(170,108),21)
+	if seconds<d.time:text_at("Ускорение ×%d"%roundi(d.time/seconds),side+Vector2(338,108),17,GREEN)
 	text_at("Вручную" if not d.get("tier",0) else "Верстак "+str(int(d.tier)),side+Vector2(170,148),20,PALE if inv.tier>=d.get("tier",0) else ORANGE)
 	text_at("РЕСУРС",side+Vector2(18,232),17,PALE)
 	text_at("ЕСТЬ   /   НУЖНО",side+Vector2(343,232),17,PALE)
@@ -741,9 +748,12 @@ func recipes(o:Vector2):
 		label("%d   /   %d"%[inv.count(k),d.recipe[k]],side+Vector2(403,y+23),18,Color("bfda88") if inv.count(k)>=d.recipe[k] else ORANGE)
 		y+=50
 	if locked(recipe):
-		var price:int=[0,75,300,1000][int(d.tier)]
-		btn("study","ИЗУЧИТЬ   •   %d МЕТАЛЛОЛОМА"%price,Rect2(side+Vector2(13,495),Vector2(468,62)),ACCENT if game.pack.tier>=d.tier and game.pack.count("scrap")>=price else TILE,20)
-	elif study_only:btn("known","ИЗУЧЕНО   •   К РЕЦЕПТУ",Rect2(side+Vector2(13,495),Vector2(468,62)),BLUE,20)
+		var note:="Для этого предмета нет исследования"
+		if inv.bench.cost.has(recipe):
+			note="Стол   •   предмет + %d скрапа"%int(inv.bench.cost[recipe])
+			if recipe in inv.bench.tiers[int(d.tier)]:note+="   /   Эксперимент %d"%int(d.tier)
+		draw_rect(Rect2(side+Vector2(13,495),Vector2(468,62)),TILE)
+		label(note,side+Vector2(247,526),17,ORANGE)
 	else:btn("start","СОЗДАТЬ    ×"+str(int(d.get("count",1))),Rect2(side+Vector2(13,495),Vector2(468,62)),ACCENT if can_make(recipe) else TILE,22)
 	text_at("За один раз   ×%d"%int(d.count),side+Vector2(170,180),17,PALE)
 
@@ -873,6 +883,7 @@ func down(id:int,p:Vector2):
 	if page=="build":wheel.begin(id,p);return
 	var k:=at(p)
 	if page=="trade":game.arena.world.trade.tap(k);return
+	if page=="lab":laboratory.tap(self,k);return
 	if page=="map" and k=="":
 		if fingers.size()>=2:return
 		fingers[id]=p
@@ -935,20 +946,6 @@ func down(id:int,p:Vector2):
 		if k!="sail/close":game.arena.transmit("",-1,{"interact":k.get_slice("/",1)})
 		return
 	match k:
-		"allRecipes":study_only=false;choose_sheet(0);return
-		"study":
-			if game.arena and not recipe.is_empty() and locked(recipe):game.arena.work(["study",recipe])
-			return
-		"known":
-			study_only=false
-			var choices:Array=game.pack.all_recipes if tab==0 else game.pack.GROUPS[tab]
-			var index:=0
-			for other in choices:
-				if other==recipe:break
-				if tier_filter<0 or int(game.pack.defs[other].tier)==tier_filter:index+=1
-			sheet=floori(index/float(PER_PAGE))
-			queue_redraw()
-			return
 		"home_menu","home_back":navigate("home");return
 		"servers","find":
 			category="official" if game.online else "solo"

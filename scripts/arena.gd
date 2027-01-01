@@ -239,7 +239,7 @@ func begin(app):
 	add_child(wardrobe)
 	world.setup(self)
 	game.pack.PLACED=game.pack.PLACED.duplicate()
-	game.pack.PLACED.append_array(["vending.machine","wall.frame.shopfront","wall.frame.shopfront.metal","seed.corn","seed.pumpkin","autoturret","flameturret","cupboard.tool","planter.small","planter.large","door.hinged.wood","door.hinged.metal","door.hinged.toptier"])
+	game.pack.PLACED.append_array(["research.table","vending.machine","wall.frame.shopfront","wall.frame.shopfront.metal","seed.corn","seed.pumpkin","autoturret","flameturret","cupboard.tool","planter.small","planter.large","door.hinged.wood","door.hinged.metal","door.hinged.toptier"])
 	give_kit()
 	game.pack.network=self
 	wardrobe.show_gear([["burlap.shirt"],["burlap.trousers"],["burlap.shoes"],["burlap.headwrap"]])
@@ -262,7 +262,7 @@ func stop():
 func _exit_tree():
 	ws.close()
 	if is_instance_valid(game):
-		for item in ["vending.machine","wall.frame.shopfront","wall.frame.shopfront.metal","seed.corn","seed.pumpkin","autoturret","flameturret","cupboard.tool","planter.small","planter.large","door.hinged.wood","door.hinged.metal","door.hinged.toptier"]:game.pack.PLACED.erase(item)
+		for item in ["research.table","vending.machine","wall.frame.shopfront","wall.frame.shopfront.metal","seed.corn","seed.pumpkin","autoturret","flameturret","cupboard.tool","planter.small","planter.large","door.hinged.wood","door.hinged.metal","door.hinged.toptier"]:game.pack.PLACED.erase(item)
 	if is_instance_valid(game) and game.pack.network==self:game.pack.network=null
 	for obj in templates.values():obj.free()
 	templates.clear()
@@ -578,6 +578,7 @@ func snapshot(d:Dictionary):
 		game.flash(used.title)
 	if d.has("deploy") or d.has("containers"):update_camp(d)
 	if d.has("jobs"):game.pack.jobs=d.jobs
+	game.pack.lab=d.get("lab",{})
 	if d.has("delta"):
 		var rest:=[]
 		for key in d.delta:

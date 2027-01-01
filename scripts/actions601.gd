@@ -64,9 +64,12 @@ func context(id:String)->bool:
 	var pickup:=entry("pickup","Снять","Вернуть предмет|в инвентарь",["pickup",id],"Только владелец" if not mine else "",mine)
 	if kind.begins_with("workbench"):
 		var tier:=int(kind.right(1))
-		var cost:int=[0,75,300,1000][tier]
-		rows.append(entry("study","Исследования","Открыть доступные|чертежи",["study",tier],"%d × Металлолом"%cost))
+		var cost:int=arena.game.pack.bench.scrap[tier]
+		rows.append(entry("study","Эксперимент","Случайный новый|чертёж",["lab",id,tier],"%d × Металлолом"%cost))
 		rows.append(entry("tools","Создание","Посмотреть рецепты|этого уровня",["recipes",tier],"Верстак %d"%tier))
+		rows.append(pickup)
+	elif kind=="research.table":
+		rows.append(entry("study","Исследовать","Получить чертёж|предмета",["lab",id,0],"Понадобится металлолом"))
 		rows.append(pickup)
 	elif kind.begins_with("door.hinged."):
 		var locked:bool=obj.locked
@@ -111,9 +114,9 @@ func execute(cmd:Array):
 		"bed":
 			game.camp.bed=cmd[1]
 			game.flash("Точка возрождения выбрана")
-		"study","recipes":
+		"lab":game.hud.open_lab(cmd[1],cmd[2])
+		"recipes":
 			game.hud.tier_filter=cmd[1]
-			game.hud.study_only=cmd[0]=="study"
 			game.hud.tab=0
 			game.hud.choose_sheet(0)
 			game.hud.open_page("craft")

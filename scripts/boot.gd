@@ -1,7 +1,7 @@
 extends CanvasLayer
 # No imports from the game or the network before the first 2D frame.
 func checkpoint(message:String):
-	$Checkpoint.text="0.6.3b    /    "+message
+	$Checkpoint.text="0.6.3c    /    "+message
 	print("STARTUP ",message)
 	await get_tree().process_frame
 	await get_tree().process_frame

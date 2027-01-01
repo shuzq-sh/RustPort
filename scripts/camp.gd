@@ -1,8 +1,9 @@
 extends Node3D
 const Data=preload("res://scripts/data.gd")
 var deploy=Data.new("deploy601")
+var lab_models=Data.new("lab603c")
 var preview_yaw:=0.
-const SIZES={"vending.machine":Vector3(1.24,2.22,.96),"wall.frame.shopfront":Vector3(2.86,2.9,.42),"wall.frame.shopfront.metal":Vector3(2.86,2.9,.42),"cupboard.tool":Vector3(1.13,1.9,.84),"planter.large":Vector3(2.86,.5,2.86),"planter.small":Vector3(2.86,.5,1.03),"furnace":Vector3(.79,1.5,.79),"box.wooden":Vector3(.64,.4,.43),"workbench1":Vector3(1.55,1.88,.82),"workbench2":Vector3(1.65,1.91,.92),"workbench3":Vector3(1.82,1.86,.86)}
+const SIZES={"research.table":Vector3(1.92,1.79,1.01),"vending.machine":Vector3(1.24,2.22,.96),"wall.frame.shopfront":Vector3(2.86,2.9,.42),"wall.frame.shopfront.metal":Vector3(2.86,2.9,.42),"cupboard.tool":Vector3(1.13,1.9,.84),"planter.large":Vector3(2.86,.5,2.86),"planter.small":Vector3(2.86,.5,1.03),"furnace":Vector3(.79,1.5,.79),"box.wooden":Vector3(.64,.4,.43),"workbench1":Vector3(1.55,1.88,.82),"workbench2":Vector3(1.65,1.91,.92),"workbench3":Vector3(1.82,1.86,.86)}
 const LABELS={"bag":"Забрать вещи","crate":"Открыть ящик","food":"Взять припасы","cloth":"Собрать волокно","corn":"Сорвать кукурузу","pumpkin":"Подобрать тыкву","mushroom":"Собрать грибы","wood":"Собрать дерево","stones":"Подобрать камни","campfire":"Костёр","furnace":"Печь","box.wooden":"Хранилище","sleepingbag":"Выбрать спальник"}
 const PATCHES=["cloth","cloth","pumpkin","mushroom","mushroom","corn","stones","wood","wood","stones"]
 const STATIONS=["cupboard.tool","campfire","furnace","box.wooden","autoturret","flameturret"]
@@ -46,7 +47,7 @@ func model(key:String)->Node3D:
 	if templates.has(key):return templates[key].duplicate()
 	var root_node:=Node3D.new()
 	var done:={}
-	var library=deploy if deploy.meta.has(key) else data
+	var library=lab_models if lab_models.meta.has(key) else deploy if deploy.meta.has(key) else data
 	for block in library.meta[key]:
 		var title:String=block[0].name
 		if key=="campfire" and done.has(title):continue
@@ -65,7 +66,20 @@ func model(key:String)->Node3D:
 			mesh.surface_set_material(i,mat)
 		obj.mesh=mesh
 		root_node.add_child(obj)
-	if SIZES.has(key) or key.begins_with("door.hinged."):
+	if key=="research.table":
+		var hulls:Array=JSON.parse_string(FileAccess.get_file_as_string("res://models/lab603c_collision.json"))
+		var body:=StaticBody3D.new()
+		for hull in hulls:
+			var faces:=PackedVector3Array()
+			for v in hull:faces.append(Vector3(v[0],v[1],v[2]))
+			var node:=CollisionShape3D.new()
+			var shape:=ConcavePolygonShape3D.new()
+			shape.set_faces(faces)
+			shape.backface_collision=true
+			node.shape=shape
+			body.add_child(node)
+		root_node.add_child(body)
+	elif SIZES.has(key) or key.begins_with("door.hinged."):
 		var body:=StaticBody3D.new()
 		var node:=CollisionShape3D.new()
 		var shape:=BoxShape3D.new()
@@ -286,11 +300,14 @@ func inspect():
 		if kind=="barrel":prompt="Разбить бочку"
 		if kind.begins_with("seed."):prompt="Собрать урожай"
 		if kind in ["autoturret","flameturret"]:prompt="Открыть турель"
-		if kind.begins_with("workbench"):prompt="Изучение • ур. "+kind.right(1)
+		if kind.begins_with("workbench"):prompt="Верстак • ур. "+kind.right(1)
+		if kind=="research.table":prompt="Исследовательский стол"
 		var row:Array=structures.get(target,{}).get("display",[])
 		if row.size()==2:prompt="%s  ×%d"%[game.pack.defs[row[0]].title,row[1]]
 	elif game.life.water_source:prompt="Набрать воду"
-	if game.arena:game.arena.world.prompt(self)
+	if game.arena:
+		game.arena.world.prompt(self)
+		game.pack.tier=int(game.arena.state.get("benchTier",game.pack.tier))
 func pickup_rows(id:String,key:String)->Array:
 	var rewards:=[]
 	match key:

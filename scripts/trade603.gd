@@ -100,7 +100,7 @@ func use(key:String)->bool:
 		if not game.camp.structures.has(key) or game.camp.structures[key].kind not in TRADE:return false
 	elif stands[key][1]=="bench":
 		arena.menu.show([
-			arena.menu.entry("study","Исследования","Открыть чертежи",["study",1],"75 × Металлолом"),
+			arena.menu.entry("study","Эксперимент","Случайный новый|чертёж",["lab",key,1],"75 × Металлолом"),
 			arena.menu.entry("tools","Создание","Посмотреть рецепты",["recipes",1],"Верстак 1")])
 		return true
 	chosen=""

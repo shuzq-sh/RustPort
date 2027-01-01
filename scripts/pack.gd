@@ -12,6 +12,13 @@ var slots:=[]
 var jobs:=[]
 var gear:=[[],[],[],[],[],[],[]]
 var tier:=0
+var bench:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://content/bench603c.json"))
+var lab:Dictionary={}
+func duration(key:String)->float:
+	var item:Dictionary=defs[key]
+	return float(item.time)/float([1,2,4][clampi(tier-int(item.get("tier",0)),0,2)])
+func start_next():
+	if not jobs.is_empty():jobs[0][1]=duration(jobs[0][0])
 var craft_note:=""
 var heat:=0.
 var protection:=0.
@@ -25,6 +32,7 @@ var network
 func _init(defer_icons:=false):
 	var old:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://content/balance.json"))
 	for k in old.items:defs[k].merge(old.items[k],true)
+	defs["research.table"].title="Исследовательский стол"
 	for n in CATEGORIES:GROUPS.append([])
 	for k in PRIORITY+defs.keys():
 		if defs[k].has("recipe") and not k in all_recipes:
@@ -172,6 +180,7 @@ func queue_recipe(key:String)->String:
 		return "Запрос на крафт"
 	for k in d.recipe:take(k,d.recipe[k])
 	jobs.append([key,float(d.time)])
+	if jobs.size()==1:start_next()
 	return "В очереди  ·  "+d.title
 func cancel(i:int)->String:
 	if i<0 or i>=jobs.size():return ""
@@ -182,14 +191,12 @@ func cancel(i:int)->String:
 		return "Отмена крафта"
 	for k in materials:give(k,materials[k])
 	jobs.remove_at(i)
+	if i==0:start_next()
 	return "Материалы возвращены"
 func tick(dt:float)->String:
+	craft_note=""
 	if jobs.is_empty():return ""
 	var d:Dictionary=defs[jobs[0][0]]
-	if int(d.get("tier",0))>tier:
-		craft_note="Нужен верстак "+str(int(d.tier))
-		return ""
-	craft_note=""
 	if network:return ""
 	jobs[0][1]=maxf(0.,jobs[0][1]-dt)
 	if jobs[0][1]>0:return ""
@@ -200,6 +207,7 @@ func tick(dt:float)->String:
 		return ""
 	give(key,n)
 	jobs.pop_front()
+	start_next()
 	return "Готово  ·  "+d.title
 func drain()->Array:
 	var lost:=[]
