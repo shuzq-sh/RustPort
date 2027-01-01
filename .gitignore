@@ -1,0 +1,15 @@
+# Closed allowlist for the public client. Keep local assets and build inputs out.
+*
+!/.gitignore
+!/README.md
+!/LICENSE
+!/project.godot
+!/export_presets.cfg
+!/boot.tscn
+!/main.tscn
+!/scripts/
+!/scripts/*.gd
+!/shaders/
+!/shaders/*.gdshader
+!/tests/
+!/tests/*.gd
