@@ -32,15 +32,21 @@ void fragment(){
 	vec3 base=texture(ground,uv).rgb;
 	float g=clamp(layer.g*1.3,0.0,1.0);
 	float cliff=max(smoothstep(0.08,0.46,1.0-slope.y),layer.b);
+	// Derivatives must be taken outside branches. Inside them the mip level is undefined
+	// and shows up as blocks along cliff edges.
+	vec3 sx=dFdx(surface);
+	vec3 sy=dFdy(surface);
 	vec2 rough_uv=p*0.177+vec2(0.054,-0.047)*surface.y;
 	vec3 meadow=texture(grass,mat2(vec2(.87,.492),vec2(-.492,.87))*p*.313).rgb;
 	vec3 grit=texture(soil,p*0.273).rgb;
 	vec3 beach=texture(sand,p*0.235).rgb;
 	vec3 stone=texture(rock,rough_uv).rgb;
-	if (cliff>.1 && slope.y<.92) {
+	float steep=smoothstep(.1,.24,cliff)*(1.-smoothstep(.86,.92,slope.y));
+	if (steep>.001) {
 		vec3 w=pow(max(abs(slope),vec3(.0001)),vec3(4.0));
 		w/=max(dot(w,vec3(1.)),.001);
-		stone=w.y*stone+w.x*texture(rock,surface.zy*.177).rgb+w.z*texture(rock,surface.xy*.177).rgb;
+		vec3 sides=w.y*stone+w.x*textureGrad(rock,surface.zy*.177,sx.zy*.177,sy.zy*.177).rgb+w.z*textureGrad(rock,surface.xy*.177,sx.xy*.177,sy.xy*.177).rgb;
+		stone=mix(stone,sides,steep);
 	}
 	float variation=texture(clouds,p*.012).r;
 	float fine=texture(clouds,p*.079).r;
@@ -63,8 +69,10 @@ void fragment(){
 	base*=clamp(.69+variation*.43+fine*.19,.61,1.2);
 	base=mix(base,vec3(lum(base)),.13);
 	float lane = smoothstep(.15,.90,mask.b+(fine-.5)*.35);
-	vec3 pavement=texture(asphalt,p*.152).rgb*.82;
-	base=mix(base,pavement*vec3(1.03,.98,.91),lane);
+	if(lane>.001){
+		vec3 pavement=textureGrad(asphalt,p*.152,sx.xz*.152,sy.xz*.152).rgb*.82;
+		base=mix(base,pavement*vec3(1.03,.98,.91),lane);
+	}
 	base*=1.0-mask.a*.34;
 	ALBEDO=base;
 	ROUGHNESS=mix(.92,.54,mask.a);

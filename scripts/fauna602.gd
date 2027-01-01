@@ -64,6 +64,7 @@ func animate(dt:float,dist:float,gait:int,attack:int,dead:bool):
 			var at:float=tick[0]
 			if (last<at and at<=phase) or (phase<last and (at>last or at<=phase)):
 				paw.emit(species,position)
+				wait=0. # show the contact pose on the frame that plays its sound
 	blend=minf(1.,blend+dt*6.8)
 	wait-=dt
 	if wait>0:return

@@ -37,6 +37,9 @@ var bus := []
 var voice := 0
 var last_fps := 0
 var timer := 0.
+var hud_timer:=0.
+var hud_dirty:=true
+var hud_yaw:=0.
 var notice := ""
 var display_time := 0.
 var probe=preload("res://scripts/probe.gd").new()
@@ -163,7 +166,7 @@ func _boot():
 	forest.setup(terrain)
 	display.apply(self)
 	await stage("Подготовка управления")
-	for i in 6:
+	for i in 10:
 		var p:=AudioStreamPlayer.new()
 		add_child(p)
 		bus.append(p)
@@ -224,6 +227,11 @@ func play_fx(key: String):
 	play_stream(sounds[key],-10.)
 func play_stream(stream,level:float):
 	if not stream or bus.is_empty():return
+	# Take a silent player first. Cut the oldest sound only when all are busy.
+	for i in bus.size():
+		if not bus[(voice+i)%bus.size()].playing:
+			voice=(voice+i)%bus.size()
+			break
 	var node:AudioStreamPlayer=bus[voice]
 	voice=(voice+1)%bus.size()
 	node.stream=stream
@@ -246,6 +254,7 @@ func select_current(initial:=false):
 	var deploy_time:=0.
 	if arena:deploy_time=arena.equip(key,initial)
 	player.arms.select(tag,initial,deploy_time)
+	if player.arms.CUES.has(tag):action_audio.prime(player.arms.CUES[tag].values())
 	if not initial and tag in ["ak","m92","hammer","launcher","c4"]:play_fx("equip_"+tag)
 	if not initial and idx>=0:play_fx(["rock","axe","pick"][idx]+"_equip")
 
@@ -375,14 +384,22 @@ func _process(dt: float):
 			get_viewport().disable_3d=false
 			print("PORT210 WORLD ONLINE ",Time.get_ticks_msec())
 	town.fill()
+	forest.fill()
 	probe.tick(self)
+	if not (dead or blocked or not has_focus) and gate.valid() and (not arena or arena.connected()):player.present(dt)
 	timer+=dt
 	hud.reward_time=maxf(0.,hud.reward_time-dt)
 	display_time=maxf(0.,display_time-dt)
 	if timer>.25:
 		timer=0.
 		last_fps=Engine.get_frames_per_second()
-	hud.queue_redraw()
+	# Redraw at once after input or a turn, otherwise 20 times a second.
+	hud_timer+=dt
+	if hud_dirty or hud_timer>=.05 or hud_yaw!=player.yaw or player.arms.motion in ["reload","deploy"]:
+		hud_dirty=false
+		hud_timer=0.
+		hud_yaw=player.yaw
+		hud.queue_redraw()
 
 func reset_input():
 	if arena:arena.ads=false
@@ -486,6 +503,7 @@ func back():
 		_:hud.close()
 
 func _input(event: InputEvent):
+	hud_dirty=true
 	if loading or blocked or (not lobby and not gate.valid()):return
 	# A real tap can arrive before Android restores window focus after switching apps.
 	if lobby and event is InputEventScreenTouch and event.pressed and not event.canceled:

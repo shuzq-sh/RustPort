@@ -25,6 +25,31 @@ var stride := 0
 signal cue(key:String)
 const CUES={"ak":{"reload_start":"ak74u-reload-start","grab_magazine":"ak74u-grab-magazine","insert_magazine":"ak74u-insert-magazine","bolt_back":"ak74u-bolt-back","bolt_forward":"ak74u-bolt-forward"},"m92":{"slideopen":"m92-slide-open","clipout":"m92-clip-out","clipin":"m92-clip-in","slideshut":"m92-slide-shut"}}
 var event_cursor:=0
+# Sounds reach the speaker one output buffer late, so reload cues start that much earlier.
+var audio_lead:=clampf(AudioServer.get_output_latency(),0.,.08)
+class Mark extends RefCounted:
+	signal done(ok:bool)
+	var at:=0.
+var marks:Array[Mark]=[]
+var play_serial:=0
+# Resolves on the frame where the clip itself gets to `at` seconds (clip time, not wall time).
+# False means another clip interrupted it.
+func reach(clip:String,at:float,speed:=1.)->bool:
+	if not active or motion!=clip:
+		await get_tree().create_timer(at/maxf(speed,.001)).timeout
+		return true
+	var mark:=Mark.new()
+	mark.at=minf(at,float(tracks[clip].time))
+	marks.append(mark)
+	return await mark.done
+func _release(ok:bool,until:=INF):
+	var ready:Array[Mark]=[]
+	var later:Array[Mark]=[]
+	for mark in marks:
+		if mark.at<=until:ready.append(mark)
+		else:later.append(mark)
+	marks=later
+	for mark in ready:mark.done.emit(ok)
 var motion := "idle"
 var clock := 0.0
 var rate := 1.0
@@ -95,6 +120,7 @@ func _create(tag: String) -> Skeleton3D:
 func select(tag: String, instant := false, deploy_time:=0.):
 	if tag == current and not instant:
 		return
+	_release(false)
 	if bones:
 		bones.hide()
 	current = tag
@@ -129,6 +155,10 @@ func select(tag: String, instant := false, deploy_time:=0.):
 func play(clip: String, speed := 1.0, blend := 0.075):
 	if not tracks.has(clip):
 		return
+	_release(false)
+	play_serial+=1
+	pose_base=-1
+	shown=-1.
 	frozen=false
 	motion = clip
 	event_cursor=0
@@ -171,19 +201,42 @@ func hit_confirmed():
 		clip = "strike" if alternate else "attack_2_strike"
 	play(clip,1.45 if current == "rock" else 1.86,0.041)
 
+# The two key frames around the clock stay decoded until the clock leaves them.
+var pose_base:=-1
+var pose_a:Array[Transform3D]=[]
+var pose_b:Array[Transform3D]=[]
+var shown:=-1.
+func _decode(data:PackedFloat32Array,base:int):
+	if base==pose_base:return
+	var total:=bones.get_bone_count()
+	if pose_base>=0 and base==pose_base+1 and pose_b.size()==total:
+		var spare:=pose_a
+		pose_a=pose_b
+		pose_b=spare
+	else:
+		pose_a.resize(total)
+		for i in total:pose_a[i]=Data.pose(data,stride*base+i*12)
+	pose_b.resize(total)
+	for i in total:pose_b[i]=Data.pose(data,stride*(base+1)+i*12)
+	pose_base=base
+
 func show_frame(time: float):
+	if time==shown and transition<=0.:return
+	shown=time if transition<=0. else -1.
 	var data: PackedFloat32Array = poses[motion]
 	var count := int(tracks[motion].frames)-1
 	var exact := clampf(time / float(tracks[motion].time),0.,1.) * count
+	if count<1:
+		for i in bones.get_bone_count():bones.set_bone_pose(i,Data.pose(data,i*12))
+		return
 	var base := mini(int(exact),count-1)
 	var f := exact-base
+	_decode(data,base)
 	var smoothing := 1.0
 	if transition > 0:
 		smoothing = smoothstep(0.0,transition_length,transition_length-transition)
 	for i in bones.get_bone_count():
-		var off := stride*base+i*12
-		var transform_a := Data.pose(data,off)
-		var pose := transform_a.interpolate_with(Data.pose(data,off+stride),f)
+		var pose := pose_a[i].interpolate_with(pose_b[i],f)
 		if transition > 0:
 			pose = last_poses[i].interpolate_with(pose,smoothing)
 		bones.set_bone_pose(i,pose)
@@ -197,7 +250,7 @@ func animate(dt: float, movement: float, running: bool, turn: Vector2):
 	if not frozen:clock += dt*rate
 	if motion=="reload" and CUES.has(current):
 		var events:Array=tracks[motion].events
-		while event_cursor<events.size() and events[event_cursor][0]<=clock:
+		while event_cursor<events.size() and events[event_cursor][0]<=clock+audio_lead*rate:
 			var event:Array=events[event_cursor]
 			event_cursor+=1
 			if event[1]=="DoEffect" and CUES[current].has(event[2]):cue.emit(CUES[current][event[2]])
@@ -205,7 +258,12 @@ func animate(dt: float, movement: float, running: bool, turn: Vector2):
 	if contact >= 0 and clock >= contact:
 		contact = -1
 		strike.emit()
-	if clock >= float(tracks[motion].time):
+	if not marks.is_empty():_release(true,clock)
+	var serial:=play_serial
+	if clock >= float(tracks[motion].time) and not marks.is_empty():_release(true)
+	# A listener may already have started the next clip or changed the item.
+	if not active:return
+	if play_serial==serial and clock >= float(tracks[motion].time):
 		if not tracks.has("idle"):
 			frozen=true
 			if current=="food":

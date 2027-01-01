@@ -103,13 +103,16 @@ func _mesh(tag: String, lod: int) -> ArrayMesh:
 	return grid
 
 func _multi(mesh: ArrayMesh, xf: Array, shadow := true) -> MultiMeshInstance3D:
+	var rows:=PackedFloat32Array()
+	for tr in xf:rows.append_array(_row(tr))
+	return _multi_rows(mesh,rows,shadow)
+
+func _multi_rows(mesh: ArrayMesh, rows: PackedFloat32Array, shadow: bool) -> MultiMeshInstance3D:
 	var item := MultiMeshInstance3D.new()
 	var many := MultiMesh.new()
 	many.transform_format=MultiMesh.TRANSFORM_3D
 	many.mesh=mesh
-	many.instance_count=xf.size()
-	for j in xf.size():
-		many.set_instance_transform(j,xf[j])
+	_fill(many,rows)
 	item.multimesh=many
 	if not shadow:
 		item.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -197,26 +200,72 @@ func _create_close(id: int, lod: int):
 		shape.position.y=trunk.height*.5-.35
 		shape.shape=trunk
 	else:
-		var stone := ConcavePolygonShape3D.new()
-		stone.backface_collision=true
-		var faces := _mesh(names[id],0).get_faces()
-		stone.set_faces(Transform3D(tr.basis,Vector3.ZERO)*faces)
-		shape.shape=stone
+		# One collision mesh per model. Its instance carries the turn and the uniform scale.
+		shape.shape=shape_for(names[id])
+		shape.transform=Transform3D(tr.basis,Vector3.ZERO)
 	body.add_child(mesh)
 	body.add_child(shape)
 	add_child(body)
 	nearby[id]={"body":body,"mesh":mesh,"lod":lod}
+
+# MultiMesh rows: three basis rows, each followed by its origin component.
+func _row(tr:Transform3D)->PackedFloat32Array:
+	var b:=tr.basis
+	var o:=tr.origin
+	return PackedFloat32Array([b.x.x,b.y.x,b.z.x,o.x,b.x.y,b.y.y,b.z.y,o.y,b.x.z,b.y.z,b.z.z,o.z])
+
+# Ready instance data and height limits of one 48 m cell, kept between updates.
+var cell_cache:={}
+func _cell_data(cell:Vector2i)->Dictionary:
+	if cell_cache.has(cell):return cell_cache[cell]
+	var tags:={}
+	var low:=INF
+	var high:=-INF
+	for id in world[cell]:
+		var tr:=transforms[id]
+		low=minf(low,tr.origin.y)
+		high=maxf(high,tr.origin.y)
+		var tag:=names[id]
+		if not tags.has(tag):tags[tag]=[types[id],PackedFloat32Array()]
+		tags[tag][1].append_array(_row(tr))
+	var entry:={"tags":tags,"low":low,"high":high}
+	cell_cache[cell]=entry
+	return entry
 
 func _plants(pos: Vector3):
 	var key := _cell(pos)
 	var keep := {}
 	var batches := {}
 	var distance: float = minf(land.draw_distance,[235.,374.,450.][land.quality])
+	var near_lod:=52. if hd else 26.
+	var mid_lod:=53. if land.quality==0 else 130. if hd else 80.
 	var extent := ceili(distance/48.)+1
+	var changed:={}
+	for id in gathered:changed[_cell(transforms[id].origin)]=true
 	for x in range(key.x-extent,key.x+extent+1):
 		for z in range(key.y-extent,key.y+extent+1):
 			var cell := Vector2i(x,z)
 			if not world.has(cell):
+				continue
+			var info:=_cell_data(cell)
+			# Nearest and farthest possible distance from the player to anything in the cell.
+			var ax:=maxf(maxf(x*48.-pos.x,pos.x-(x+1)*48.),0.)
+			var az:=maxf(maxf(z*48.-pos.z,pos.z-(z+1)*48.),0.)
+			var ay:=maxf(maxf(info.low-pos.y,pos.y-info.high),0.)
+			var nearest:=sqrt(ax*ax+ay*ay+az*az)
+			if nearest>distance:continue
+			var bx:=maxf(absf(x*48.-pos.x),absf((x+1)*48.-pos.x))
+			var bz:=maxf(absf(z*48.-pos.z),absf((z+1)*48.-pos.z))
+			var by:=maxf(absf(info.low-pos.y),absf(info.high-pos.y))
+			var farthest:=sqrt(bx*bx+by*by+bz*bz)
+			# A distant untouched cell has one level of detail, so it is copied whole.
+			if nearest>maxf(142.,mid_lod) and farthest<=distance and not changed.has(cell):
+				for tag in info.tags:
+					var pair:Array=info.tags[tag]
+					if pair[0]=="ore" or pair[0]=="bush":continue
+					var whole:String=tag+"#2"
+					if not batches.has(whole):batches[whole]=[tag,2,PackedFloat32Array()]
+					batches[whole][2].append_array(pair[1])
 				continue
 			for id in world[cell]:
 				if gathered.has(id):
@@ -230,8 +279,9 @@ func _plants(pos: Vector3):
 					continue
 				if kind=="bush" and dist>85.:
 					continue
-				var lod := 0 if dist<(52. if hd else 26.) else 1 if dist<(53. if land.quality==0 else 130. if hd else 80.) else 2
-				if dist<39. and kind!="bush":
+				var lod := 0 if dist<near_lod else 1 if dist<mid_lod else 2
+				# Bodies appear at 39 m and go at 46 m, so standing on the border does not rebuild them.
+				if kind!="bush" and (dist<39. or (dist<46. and nearby.has(id))):
 					keep[id]=true
 					if not nearby.has(id):
 						_create_close(id,lod)
@@ -239,12 +289,11 @@ func _plants(pos: Vector3):
 						nearby[id].lod=lod
 						nearby[id].mesh.mesh=_mesh(names[id],lod)
 				else:
-					var k: int = int(id)
-					var tag := names[k]
+					var tag := names[id]
 					var group := tag+"#"+str(lod)
 					if not batches.has(group):
-						batches[group]=[tag,lod,[]]
-					batches[group][2].append(tr)
+						batches[group]=[tag,lod,PackedFloat32Array()]
+					batches[group][2].append_array(_row(tr))
 	for id in nearby.keys():
 		if not keep.has(id):
 			nearby[id].body.queue_free()
@@ -255,14 +304,16 @@ func _plants(pos: Vector3):
 			groups.erase(name_key)
 	for group in batches:
 		var b: Array = batches[group]
+		var rows:PackedFloat32Array=b[2]
 		if groups.has(group):
-			var multi: MultiMesh = groups[group].multimesh
-			if multi.instance_count!=b[2].size():
-				multi.instance_count=b[2].size()
-			for i in b[2].size():
-				multi.set_instance_transform(i,b[2][i])
+			_fill(groups[group].multimesh,rows)
 		else:
-			groups[group]=_multi(_mesh(b[0],b[1]),b[2],b[1]<2)
+			groups[group]=_multi_rows(_mesh(b[0],b[1]),rows,b[1]<2)
+
+func _fill(many:MultiMesh,rows:PackedFloat32Array):
+	var total:=rows.size()/12
+	if many.instance_count!=total:many.instance_count=total
+	many.buffer=rows
 
 func _plant_cell(key: Vector2i) -> Array:
 	var seed_rng := RandomNumberGenerator.new()
@@ -308,12 +359,23 @@ func _grass(pos: Vector3,force: bool):
 			for node in grass[k]:
 				node.queue_free()
 			grass.erase(k)
+	sowing.clear()
 	if not grass_enabled:return
 	for x in range(cell.x-radius,cell.x+radius+1):
 		for z in range(cell.y-radius,cell.y+radius+1):
 			var k := Vector2i(x,z)
 			if not grass.has(k):
-				grass[k]=_plant_cell(k)
+				if force:grass[k]=_plant_cell(k)
+				else:sowing.append(k)
+
+# New grass starts beyond its fade radius, so one cell per frame is enough and avoids a hitch.
+var sowing:Array[Vector2i]=[]
+func fill():
+	while not sowing.is_empty():
+		var k:Vector2i=sowing.pop_back()
+		if grass.has(k):continue
+		grass[k]=_plant_cell(k)
+		return
 
 func update_near(pos: Vector3, force := false):
 	if not force and pos.distance_squared_to(last)<7.*7.:
@@ -329,6 +391,9 @@ func shake(id: int, dir: Vector3, destroy: bool):
 	var item: Dictionary = nearby[id]
 	var mesh: MeshInstance3D = item.mesh
 	var strength := .052 if types[id]=="ore" else .029
+	# Two tweens moving one mesh make it jump between blows.
+	if item.has("tween") and item.tween.is_valid():
+		item.tween.kill()
 	if destroy:
 		gathered[id]=true
 		nearby.erase(id)
@@ -340,5 +405,6 @@ func shake(id: int, dir: Vector3, destroy: bool):
 		tween.tween_callback(item.body.queue_free)
 	else:
 		var tween := create_tween()
+		item.tween=tween
 		tween.tween_property(mesh,"position",dir*strength,.052)
 		tween.tween_property(mesh,"position",Vector3.ZERO,.15).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)

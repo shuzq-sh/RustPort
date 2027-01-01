@@ -37,6 +37,11 @@ var distance_moved := .0
 var stride := .0
 var gaits:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://content/feet603a.json"))
 var last_turn := Vector2.ZERO
+# Physics runs at 60 Hz, the screen does not. The view is blended between the last two ticks.
+var tick_offset := Vector3.ZERO
+var view_height := 1.61
+var last_view_height := 1.61
+var move_amount := 0.
 var _standing := CapsuleShape3D.new()
 var _clock := 0.
 signal sound(event: String)
@@ -88,8 +93,12 @@ func spawn(p: Vector3, angle: float, tilt: float):
 	distance_moved=0.
 	view_kick=0.
 	last_turn=Vector2.ZERO
+	tick_offset=Vector3.ZERO
+	view_height=eye
+	last_view_height=eye
+	move_amount=0.
 	rotation.y=yaw
-	camera.position.y=eye
+	camera.position=Vector3(0,eye,0)
 	camera.rotation=Vector3(pitch,0,0)
 
 func turn(delta: Vector2):
@@ -153,7 +162,7 @@ func _step_over(forward: Vector3) -> bool:
 	return true
 
 func tick(dt: float, stick: Vector2, sprint: bool, duck: bool, leap: bool):
-	_clock+=dt
+	var tick_start:=position
 	var grounded:=is_on_floor() and velocity.y<=0.
 	var water:=-100. if underground else float(field.sample(position.x,position.z,true))
 	floating=water>position.y+1.14
@@ -240,11 +249,24 @@ func tick(dt: float, stick: Vector2, sprint: bool, duck: bool, leap: bool):
 		amount=0.
 	eye=lerpf(eye,(.98 if crouch else 1.61),1.-exp(-dt*12.5))
 	step_blend=lerpf(step_blend,0.,1.-exp(-dt*12.))
-	camera.position.y=eye+step_blend+cos(stride*TAU*2.)*.008*amount
+	last_view_height=view_height
+	view_height=eye+step_blend+cos(stride*TAU*2.)*.008*amount
+	move_amount=amount
+	tick_offset=tick_start-position
+	if tick_offset.length_squared()>1.:
+		tick_offset=Vector3.ZERO
+		last_view_height=view_height
+
+# Once per drawn frame: camera, view model and the sounds tied to its clips.
+func present(dt: float):
+	_clock+=dt
+	var back:=1.-clampf(Engine.get_physics_interpolation_fraction(),0.,1.)
+	camera.position=basis.inverse()*(tick_offset*back)+Vector3.UP*lerpf(view_height,last_view_height,back)
 	camera.rotation.x=pitch+sin(_clock*68.)*view_kick
 	camera.rotation.z=sin(_clock*47.)*view_kick*.51
 	view_kick=move_toward(view_kick,0.,dt*.185)
-	arms.animate(dt,amount,running,last_turn)
+	# Sway was tuned for the turn accumulated over one 60 Hz tick.
+	arms.animate(dt,move_amount,running,last_turn/maxf(dt*60.,.001))
 	last_turn=Vector2.ZERO
 
 func aim(length_m: float, gather_only := false, offset := Vector2.ZERO) -> Dictionary:

@@ -171,14 +171,17 @@ func update_near(pos: Vector3, force := false):
 			if detail>0:
 				var u:=clampi((x+16)*32,0,992)
 				var v:=clampi((z+16)*32,0,992)
-				var lo:=INF
-				var hi:=-INF
-				for dz in range(0,33,8):
-					for dx in range(0,33,8):
-						var height:=grid[(v+dz)*SIDE+u+dx]
-						lo=minf(lo,height)
-						hi=maxf(hi,height)
-				if hi-lo>12.:detail=0 if dist<210. else 1
+				var spot:=Vector2i(u,v)
+				if not relief.has(spot):
+					var lo:=INF
+					var hi:=-INF
+					for dz in range(0,33,8):
+						for dx in range(0,33,8):
+							var height:=grid[(v+dz)*SIDE+u+dx]
+							lo=minf(lo,height)
+							hi=maxf(hi,height)
+					relief[spot]=hi-lo
+				if relief[spot]>12.:detail=0 if dist<210. else 1
 			var offshore:=x< -16 or x>=16 or z< -16 or z>=16
 			need[key]=true
 			if not tiles.has(key):
@@ -207,7 +210,13 @@ func update_near(pos: Vector3, force := false):
 					o.queue_free()
 			tiles.erase(key)
 
+var relief:={}
+var wet_tiles:={}
 func _has_water(x: int,z: int) -> bool:
+	var key:=Vector2i(x,z)
+	if not wet_tiles.has(key):wet_tiles[key]=_find_water(x,z)
+	return wet_tiles[key]
+func _find_water(x: int,z: int) -> bool:
 	for j in range(0,33,2):
 		for i in range(0,33,2):
 			var p := (512+32*z+j)*SIDE+(512+32*x+i)
