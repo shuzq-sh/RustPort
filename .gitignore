@@ -13,3 +13,12 @@
 !/shaders/*.gdshader
 !/tests/
 !/tests/*.gd
+
+# Reviewed screenshots for README only
+!/docs/
+!/docs/screenshots/
+!/docs/screenshots/0.6.3b-hud.png
+!/docs/screenshots/0.6.3b-launcher.png
+!/docs/screenshots/0.6.3-vendor.png
+!/docs/screenshots/0.6.1-plan.png
+!/docs/screenshots/0.6.1-study.png

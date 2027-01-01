@@ -1,10 +1,41 @@
-# RustPort
+<h1 align="center">RustPort</h1>
 
-[Telegram-канал ShuzaRust](https://t.me/shuzarust) · [Получить ключ для закрытого теста](https://t.me/shuzarust_bot)
+<p align="center">
+  <strong>Открытый Android-клиент ShuzaRust</strong><br>
+  <code>0.6.3b</code> · <code>Godot 4.8</code> · <code>GDScript</code> · <code>Vulkan</code>
+</p>
 
-Открытая клиентская часть ShuzaRust для Android. Проект использует Godot 4.8, GDScript и мобильный рендерер Vulkan. Текущая версия кода — **0.6.3b**.
+<p align="center">
+  <a href="https://t.me/shuzarust"><strong>Telegram-канал</strong></a> ·
+  <a href="https://t.me/shuzarust_bot"><strong>Получить ключ ЗБТ</strong></a> ·
+  <a href="#поддержать-проект"><strong>Поддержать проект</strong></a>
+</p>
 
-Здесь можно изучать и менять сенсорный ввод, экранные меню, камеру, анимацию рук, отрисовку мира и сетевой клиент. Авторитетный игровой сервер, админка и бот остаются закрытыми.
+[![Панорама острова с сенсорным управлением, компасом и поясом предметов](docs/screenshots/0.6.3b-hud.png)](docs/screenshots/0.6.3b-hud.png)
+
+<p align="center"><sub>Превью игрового интерфейса 0.6.3b на тестовом фоне</sub></p>
+
+RustPort — клиент многопользовательской игры на выживание от первого лица. В репозитории можно изучить, как устроены сенсорное управление, камера, анимации рук, инвентарь и отрисовка острова.
+
+> **Для разработчиков.** Здесь опубликован исходный код клиента. Для игры нужны отдельные ресурсы и доступ к серверу. Сервер, админка и бот остаются закрытыми. [Как запустить проект](#первый-запуск)
+
+## Скриншоты
+
+| Главное меню · 0.6.3b | Торговля на Аванпосте · 0.6.3 |
+| :---: | :---: |
+| [![Главное меню и история серверов](docs/screenshots/0.6.3b-launcher.png)](docs/screenshots/0.6.3b-launcher.png) | [![Обмен металлолома и ресурсов в торговом автомате](docs/screenshots/0.6.3-vendor.png)](docs/screenshots/0.6.3-vendor.png) |
+| **Строительство · 0.6.1** | **Исследования · 0.6.1** |
+| [![Радиальное меню с выбором фундамента](docs/screenshots/0.6.1-plan.png)](docs/screenshots/0.6.1-plan.png) | [![Изучение чертежа на верстаке третьего уровня](docs/screenshots/0.6.1-study.png)](docs/screenshots/0.6.1-study.png) |
+
+## Поддержать проект
+
+Поддержать разработку RustPort можно добровольным переводом **TON** через **Tonkeeper**. Скопируйте адрес кошелька из блока ниже.
+
+```text
+UQAYwBfo_9NyxPoktkro4FIGcc8X9AUXqN8v5aXd3uTGiTBb
+```
+
+Для участия в закрытом тестировании обратитесь к [@shuzarust_bot](https://t.me/shuzarust_bot).
 
 ## Первый запуск
 
